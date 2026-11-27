@@ -54,6 +54,7 @@ static char *read_stdin(bool normalize, char **raw) {
 	size_t num_blocks = 1;
 	size_t buf_size = block_size;
 
+	size_t len = 0;
 	char *buf = xmalloc(buf_size);
 	for (size_t block = 0; ; block++) {
 		if (block == num_blocks) {
@@ -69,9 +70,26 @@ static char *read_stdin(bool normalize, char **raw) {
 			if (!feof(stdin) && ferror(stdin)) {
 				log_error("Error reading stdin.\n");
 			}
-			buf[block * block_size + bytes_read] = '\0';
+			len = block * block_size + bytes_read;
+			buf[len] = '\0';
 			break;
 		}
+	}
+	/* Like dmenu, a NUL byte ends its line rather than all input. */
+	char *dst = memchr(buf, '\0', len);
+	if (dst != NULL) {
+		log_warning("Truncating lines at NUL bytes in stdin.\n");
+		const char *src = dst;
+		while (src < buf + len) {
+			if (*src == '\0') {
+				src = memchr(src, '\n', buf + len - src);
+				if (src == NULL) {
+					break;
+				}
+			}
+			*dst++ = *src++;
+		}
+		*dst = '\0';
 	}
 	if (normalize) {
 		if (utf8_validate(buf)) {
