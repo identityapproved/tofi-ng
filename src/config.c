@@ -122,9 +122,16 @@ void config_load(struct tofi *tofi, const char *filename)
 	 * a config file loop is created.
 	 */
 	static uint8_t recursion_depth = 0;
+	/* Refuse all includes after one failure; fan-out is exponential. */
+	static bool recursion_failed = false;
 	recursion_depth++;
+	if (recursion_failed) {
+		recursion_depth--;
+		return;
+	}
 	if (recursion_depth > MAX_RECURSION) {
 		log_error("Refusing to load %s, recursion too deep (>%u layers).\n", filename, MAX_RECURSION);
+		recursion_failed = true;
 		recursion_depth--;
 		return;
 	}
@@ -272,6 +279,9 @@ CLEANUP_FILENAME:
 		free(default_filename);
 	}
 	recursion_depth--;
+	if (recursion_depth == 0) {
+		recursion_failed = false;
+	}
 }
 
 char *strip(const char *str)
