@@ -91,17 +91,22 @@ static char *read_stdin(bool normalize, char **raw) {
 		}
 		*dst = '\0';
 	}
+	if (!utf8_validate(buf)) {
+		log_warning("Replacing invalid UTF-8 in stdin.\n");
+		*raw = buf;
+		buf = utf8_make_valid(buf);
+	}
 	if (normalize) {
-		if (utf8_validate(buf)) {
-			char *tmp = utf8_normalize(buf);
-			if (strcmp(tmp, buf) == 0) {
-				free(tmp);
-			} else {
-				*raw = buf;
-				buf = tmp;
-			}
+		char *tmp = utf8_normalize(buf);
+		if (strcmp(tmp, buf) == 0) {
+			free(tmp);
 		} else {
-			log_error("Invalid UTF-8 in stdin.\n");
+			if (*raw == NULL) {
+				*raw = buf;
+			} else {
+				free(buf);
+			}
+			buf = tmp;
 		}
 	}
 	return buf;

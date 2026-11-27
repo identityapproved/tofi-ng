@@ -135,3 +135,8 @@ bool utf8_validate(const char *s)
 {
 	return g_utf8_validate(s, -1, NULL);
 }
+
+char *utf8_make_valid(const char *s)
+{
+	return g_utf8_make_valid(s, -1);
+}
