@@ -302,6 +302,7 @@ void drun_print(const char *filename, const char *terminal_command)
 	GKeyFile *file = g_key_file_new();
 	if (!g_key_file_load_from_file(file, filename, G_KEY_FILE_NONE, NULL)) {
 		log_error("Failed to open %s.\n", filename);
+		g_key_file_unref(file);
 		return;
 	}
 	const char *group = "Desktop Entry";
@@ -314,41 +315,9 @@ void drun_print(const char *filename, const char *terminal_command)
 	}
 
 	/*
-	 * Build a string vector from the command line, replacing % field codes
-	 * with the appropriate values.
+	 * If this is a terminal application, the command line needs to be
+	 * preceded by the terminal command.
 	 */
-	struct string_vec pieces = string_vec_create();
-	char *search = exec;
-	char *last = search;
-	while ((search = strchr(search, '%')) != NULL) {
-		/* Add the string up to here to our vector. */
-		search[0] = '\0';
-		string_vec_add(&pieces, last);
-
-		switch (search[1]) {
-			case 'i':
-				if (g_key_file_has_key(file, group, "Icon", NULL)) {
-					string_vec_add(&pieces, "--icon ");
-					string_vec_add(&pieces, g_key_file_get_string(file, group, "Icon", NULL));
-				}
-				break;
-			case 'c':
-				string_vec_add(&pieces, g_key_file_get_locale_string(file, group, "Name", NULL, NULL));
-				break;
-			case 'k':
-				string_vec_add(&pieces, filename);
-				break;
-		}
-
-		search += 2;
-		last = search;
-	}
-	string_vec_add(&pieces, last);
-
-        /*
-         * If this is a terminal application, the command line needs to be
-         * preceded by the terminal command.
-         */
 	bool terminal = g_key_file_get_boolean(file, group, "Terminal", NULL);
 	if (terminal) {
 		if (terminal_command[0] == '\0') {
@@ -361,13 +330,46 @@ void drun_print(const char *filename, const char *terminal_command)
 		}
 	}
 
-        /* Build the command line from our vector. */
-        for (size_t i = 0; i < pieces.count; i++) {
-		fputs(pieces.buf[i].string, stdout);
+	/* Print the command line, replacing % field codes as we go. */
+	char *search = exec;
+	char *last = search;
+	while ((search = strchr(search, '%')) != NULL) {
+		fwrite(last, 1, search - last, stdout);
+		if (search[1] == '\0') {
+			last = &search[1];
+			break;
+		}
+
+		char *val = NULL;
+		switch (search[1]) {
+			case '%':
+				fputc('%', stdout);
+				break;
+			case 'i':
+				val = g_key_file_get_string(file, group, "Icon", NULL);
+				if (val != NULL) {
+					fputs("--icon ", stdout);
+					fputs(val, stdout);
+				}
+				break;
+			case 'c':
+				val = g_key_file_get_locale_string(file, group, "Name", NULL, NULL);
+				if (val != NULL) {
+					fputs(val, stdout);
+				}
+				break;
+			case 'k':
+				fputs(filename, stdout);
+				break;
+		}
+		g_free(val);
+
+		search += 2;
+		last = search;
 	}
+	fputs(last, stdout);
 	fputc('\n', stdout);
 
-	string_vec_destroy(&pieces);
 	free(exec);
 	g_key_file_unref(file);
 }
@@ -375,6 +377,10 @@ void drun_print(const char *filename, const char *terminal_command)
 void drun_launch(const char *filename)
 {
 	GDesktopAppInfo *info = g_desktop_app_info_new_from_filename(filename);
+	if (info == NULL) {
+		log_error("Failed to load %s.\n", filename);
+		return;
+	}
 	GAppLaunchContext *context = g_app_launch_context_new();
 	GError *err = NULL;
 
