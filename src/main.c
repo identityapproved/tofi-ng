@@ -1252,12 +1252,16 @@ int main(int argc, char *argv[])
 		.physical_keybindings = true,
 	};
 	wl_list_init(&tofi.output_list);
-	if (getenv("TERMINAL") != NULL) {
+	const char *terminal = getenv("TERMINAL");
+	if (terminal != NULL && strlen(terminal) >= N_ELEM(tofi.default_terminal)) {
+		log_warning("Ignoring TERMINAL, too long (max %zu bytes).\n",
+				N_ELEM(tofi.default_terminal) - 1);
+	} else if (terminal != NULL) {
 		snprintf(
 				tofi.default_terminal,
 				N_ELEM(tofi.default_terminal),
 				"%s",
-				getenv("TERMINAL"));
+				terminal);
 	}
 
 	parse_args(&tofi, argc, argv);

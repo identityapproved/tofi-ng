@@ -87,6 +87,7 @@ static uint32_t parse_uint32(const char *filename, size_t lineno, const char *st
 static int32_t parse_int32(const char *filename, size_t lineno, const char *str, bool *err);
 static struct uint32_percent parse_uint32_percent(const char *filename, size_t lineno, const char *str, bool *err);
 static struct directional parse_directional(const char *filename, size_t lineno, const char *str, bool *err);
+static void parse_string(const char *filename, size_t lineno, const char *option, const char *str, char *dst, size_t size, bool *err);
 
 /*
  * Function-like macro. Yuck.
@@ -353,12 +354,17 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->window.entry.corner_radius = val;
 		}
 	} else if (strcasecmp(option, "output") == 0) {
-		snprintf(tofi->target_output_name, N_ELEM(tofi->target_output_name), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->target_output_name, N_ELEM(tofi->target_output_name), &err);
 	} else if (strcasecmp(option, "font") == 0) {
-		if ((strlen(value) > 2) && (value[0] == '~') && (value[1] == '/')) {
-			snprintf(tofi->window.entry.font_name, N_ELEM(tofi->window.entry.font_name), "%s%s", getenv("HOME"), &(value[1]));
+		const char *home = getenv("HOME");
+		if (home != NULL && (strlen(value) > 2) && (value[0] == '~') && (value[1] == '/')) {
+			size_t len = strlen(home) + strlen(value);
+			char *tmp = xmalloc(len);
+			snprintf(tmp, len, "%s%s", home, &(value[1]));
+			parse_string(filename, lineno, option, tmp, tofi->window.entry.font_name, N_ELEM(tofi->window.entry.font_name), &err);
+			free(tmp);
 		} else {
-			snprintf(tofi->window.entry.font_name, N_ELEM(tofi->window.entry.font_name), "%s", value);
+			parse_string(filename, lineno, option, value, tofi->window.entry.font_name, N_ELEM(tofi->window.entry.font_name), &err);
 		}
 	} else if (strcasecmp(option, "font-size") == 0) {
 		uint32_t val =  parse_uint32(filename, lineno, value, &err);
@@ -369,9 +375,9 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->window.entry.font_size = val;
 		}
 	} else if (strcasecmp(option, "font-features") == 0) {
-		snprintf(tofi->window.entry.font_features, N_ELEM(tofi->window.entry.font_features), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->window.entry.font_features, N_ELEM(tofi->window.entry.font_features), &err);
 	} else if (strcasecmp(option, "font-variations") == 0) {
-		snprintf(tofi->window.entry.font_variations, N_ELEM(tofi->window.entry.font_variations), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->window.entry.font_variations, N_ELEM(tofi->window.entry.font_variations), &err);
 	} else if (strcasecmp(option, "num-results") == 0) {
 		uint32_t val = parse_uint32(filename, lineno, value, &err);
 		if (!err) {
@@ -421,7 +427,7 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->window.entry.cursor_theme.thickness_specified = true;
 		}
 	} else if (strcasecmp(option, "prompt-text") == 0) {
-		snprintf(tofi->window.entry.prompt_text, N_ELEM(tofi->window.entry.prompt_text), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->window.entry.prompt_text, N_ELEM(tofi->window.entry.prompt_text), &err);
 	} else if (strcasecmp(option, "prompt-padding") == 0) {
 		uint32_t val = parse_uint32(filename, lineno, value, &err);
 		if (!err) {
@@ -452,7 +458,7 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->window.entry.prompt_theme.radius_specified = true;
 		}
 	} else if (strcasecmp(option, "placeholder-text") == 0) {
-		snprintf(tofi->window.entry.placeholder_text, N_ELEM(tofi->window.entry.placeholder_text), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->window.entry.placeholder_text, N_ELEM(tofi->window.entry.placeholder_text), &err);
 	} else if (strcasecmp(option, "placeholder-color") == 0) {
 		struct color val = parse_color(filename, lineno, value, &err);
 		if (!err) {
@@ -702,7 +708,7 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->use_history = val;
 		}
 	} else if (strcasecmp(option, "history-file") == 0) {
-		snprintf(tofi->history_file, N_ELEM(tofi->history_file), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->history_file, N_ELEM(tofi->history_file), &err);
 	} else if (strcasecmp(option, "matching-algorithm") == 0) {
 		enum matching_algorithm val = parse_matching_algorithm(filename, lineno, value, &err);
 		if (!err) {
@@ -756,7 +762,7 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 		log_warning("drun-print-exec is deprecated, as it is now always true.\n"
 				"           This option may be removed in a future version of tofi.\n");
 	} else if (strcasecmp(option, "terminal") == 0) {
-		snprintf(tofi->default_terminal, N_ELEM(tofi->default_terminal), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->default_terminal, N_ELEM(tofi->default_terminal), &err);
 	} else if (strcasecmp(option, "hint-font") == 0) {
 		bool val = !parse_bool(filename, lineno, value, &err);
 		if (!err) {
@@ -778,7 +784,7 @@ bool parse_option(struct tofi *tofi, const char *filename, size_t lineno, const 
 			tofi->late_keyboard_init = val;
 		}
 	} else if (strcasecmp(option, "output") == 0) {
-		snprintf(tofi->target_output_name, N_ELEM(tofi->target_output_name), "%s", value);
+		parse_string(filename, lineno, option, value, tofi->target_output_name, N_ELEM(tofi->target_output_name), &err);
 	} else if (strcasecmp(option, "scale") == 0) {
 		bool val = parse_bool(filename, lineno, value, &err);
 		if (!err) {
@@ -1182,4 +1188,16 @@ struct directional parse_directional(const char *filename, size_t lineno, const 
 	};
 
 	return ret;
+}
+
+void parse_string(const char *filename, size_t lineno, const char *option, const char *str, char *dst, size_t size, bool *err)
+{
+	if (strlen(str) >= size) {
+		PARSE_ERROR(filename, lineno, "Option \"%s\" too long (max %zu bytes).\n", option, size - 1);
+		if (err) {
+			*err = true;
+		}
+		return;
+	}
+	snprintf(dst, size, "%s", str);
 }
