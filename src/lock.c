@@ -53,6 +53,9 @@ bool lock_check(void)
 {
 	bool ret = false;
 	char *filename = get_lock_path();
+	if (filename == NULL) {
+		return false;
+	}
 	errno = 0;
 	int fd = open(filename, O_RDONLY | O_CREAT, S_IRUSR | S_IWUSR);
 	if (fd == -1) {
