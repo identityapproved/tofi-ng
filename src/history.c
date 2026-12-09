@@ -95,6 +95,7 @@ struct history history_load(const char *path)
 	char *buf = xmalloc(len + 1);
 	if (fread(buf, 1, len, histfile) != len) {
 		log_error("Error reading history file: %s.\n", strerror(errno));
+		free(buf);
 		fclose(histfile);
 		return vec;
 	}
@@ -109,8 +110,14 @@ struct history history_load(const char *path)
 		if (tok == NULL) {
 			break;
 		}
-		history_add(&vec, tok);
-		vec.buf[vec.count - 1].run_count = run_count;
+		/* Not history_add(): its duplicate search is O(n) per line. */
+		if (vec.count == vec.size) {
+			vec.size *= 2;
+			vec.buf = xrealloc(vec.buf, vec.size * sizeof(vec.buf[0]));
+		}
+		vec.buf[vec.count].name = xstrdup(tok);
+		vec.buf[vec.count].run_count = run_count;
+		vec.count++;
 		tok = strtok_r(NULL, " ", &saveptr);
 	}
 
@@ -126,7 +133,7 @@ void history_save(const struct history *history, const char *path)
 	}
 
 	/* Use open rather than fopen to ensure the proper permissions. */
-	int histfd = open(path, O_WRONLY | O_CREAT, 0600);
+	int histfd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
 	FILE *histfile = fdopen(histfd, "wb");
 	if (histfile == NULL) {
 		return;

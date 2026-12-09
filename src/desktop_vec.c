@@ -1,5 +1,6 @@
 #include <glib.h>
 #include <stdbool.h>
+#include <string.h>
 #include "desktop_vec.h"
 #include "matching.h"
 #include "log.h"
@@ -8,6 +9,7 @@
 #include "xmalloc.h"
 
 static bool match_current_desktop(char * const *desktop_list, gsize length);
+static char *next_field(char *str, const char *end);
 
 [[nodiscard("memory leaked")]]
 struct desktop_vec desktop_vec_create(void)
@@ -56,9 +58,14 @@ void desktop_vec_add(
 
 void desktop_vec_add_file(struct desktop_vec *vec, const char *id, const char *path)
 {
+	if (strchr(path, '\n') != NULL) {
+		log_warning("Skipping a .desktop file with a newline in its path.\n");
+		return;
+	}
 	GKeyFile *file = g_key_file_new();
 	if (!g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL)) {
 		log_error("Failed to open %s.\n", path);
+		g_key_file_unref(file);
 		return;
 	}
 
@@ -106,6 +113,9 @@ void desktop_vec_add_file(struct desktop_vec *vec, const char *id, const char *p
 		}
 	}
 
+	/* A newline would split the entry's line in the cache. */
+	g_strdelimit(name, "\n", ' ');
+	g_strdelimit(keywords, "\n", ' ');
 	desktop_vec_add(vec, id, name, path, keywords);
 
 cleanup_all:
@@ -197,18 +207,32 @@ struct desktop_vec desktop_vec_load(FILE *file)
 		if (line[bytes_read - 1] == '\n') {
 			line[bytes_read - 1] = '\0';
 		}
+		const char *end = &line[bytes_read];
 		char *id = line;
-		size_t sublen = strlen(line);
-		char *name = &line[sublen + 1];
-		sublen = strlen(name);
-		char *path = &name[sublen + 1];
-		sublen = strlen(path);
-		char *keywords = &path[sublen + 1];
+		char *name = next_field(id, end);
+		char *path = next_field(name, end);
+		char *keywords = next_field(path, end);
+		if (keywords == NULL) {
+			log_warning("Skipping corrupt line in drun cache.\n");
+			continue;
+		}
 		desktop_vec_add(&vec, id, name, path, keywords);
 	}
 	free(line);
 
 	return vec;
+}
+
+char *next_field(char *str, const char *end)
+{
+	if (str == NULL) {
+		return NULL;
+	}
+	char *nul = memchr(str, '\0', end - str);
+	if (nul == NULL) {
+		return NULL;
+	}
+	return nul + 1;
 }
 
 void desktop_vec_save(struct desktop_vec *restrict vec, FILE *restrict file)
