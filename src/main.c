@@ -1132,7 +1132,8 @@ static void read_clipboard(struct tofi *tofi)
 	memset(buffer, 0, N_ELEM(buffer));
 	errno = 0;
 	bool eof = false;
-	while (entry->cursor_position < N_ELEM(entry->input_utf32)) {
+	bool more = false;
+	while (entry->cursor_position < N_ELEM(entry->input_utf32) - 1) {
 		for (size_t i = 0; i < 4; i++) {
 			/*
 			 * Read input 1 byte at a time. This is slow, but easy,
@@ -1145,22 +1146,16 @@ static void read_clipboard(struct tofi *tofi)
 			} else if (res == -1) {
 				if (errno == EAGAIN) {
 					/*
-					 * There was no more data to be read,
-					 * but EOF hasn't been reached yet.
-					 *
-					 * This could mean more than a pipe's
-					 * capacity (64k) of data was sent, in
-					 * which case we'd potentially skip
-					 * a character, but we should hit the
-					 * input length limit long before that.
+					 * No more data yet, but EOF hasn't
+					 * been reached. Finish this chunk and
+					 * keep the pipe open for the rest.
 					 */
-					input_refresh_results(tofi);
-					tofi->window.surface.redraw = true;
-					return;
+					more = true;
+					break;
 				}
 				log_error("Failed to read clipboard: %s\n", strerror(errno));
-				clipboard_finish_paste(&tofi->clipboard);
-				return;
+				eof = true;
+				break;
 			}
 			uint32_t unichar = utf8_to_utf32_validate(buffer);
 			if (unichar == (uint32_t)-2) {
@@ -1176,7 +1171,7 @@ static void read_clipboard(struct tofi *tofi)
 			}
 		}
 		memset(buffer, 0, N_ELEM(buffer));
-		if (eof) {
+		if (eof || more) {
 			break;
 		}
 	}
@@ -1185,7 +1180,7 @@ static void read_clipboard(struct tofi *tofi)
 	/* If there was any text after the cursor, re-insert it now. */
 	if (end_text != NULL) {
 		for (size_t i = 0; i < end_text_length; i++) {
-			if (entry->input_utf32_length == N_ELEM(entry->input_utf32)) {
+			if (entry->input_utf32_length == N_ELEM(entry->input_utf32) - 1) {
 				break;
 			}
 			entry->input_utf32[entry->input_utf32_length] = end_text[i];
@@ -1193,9 +1188,11 @@ static void read_clipboard(struct tofi *tofi)
 		}
 		free(end_text);
 	}
-	entry->input_utf32[MIN(entry->input_utf32_length, N_ELEM(entry->input_utf32) - 1)] = U'\0';
+	entry->input_utf32[entry->input_utf32_length] = U'\0';
 
-	clipboard_finish_paste(&tofi->clipboard);
+	if (!more) {
+		clipboard_finish_paste(&tofi->clipboard);
+	}
 
 	input_refresh_results(tofi);
 	tofi->window.surface.redraw = true;
