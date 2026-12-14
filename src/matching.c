@@ -32,7 +32,9 @@ static int32_t fuzzy_match_recurse(
 		const char *restrict str,
 		int32_t score,
 		bool first_match_only,
-		bool first_char);
+		bool first_char,
+		int32_t *memo,
+		size_t stride);
 
 static int32_t compute_score(
 		int32_t jump,
@@ -181,8 +183,19 @@ int32_t fuzzy_match(const char *restrict pattern, const char *restrict str)
          */
         bool first_match_only = slen > 100;
 
+	/* Best score of the rest of the pattern, by pattern char and str position. */
+	int32_t *memo = NULL;
+	size_t stride = strlen(str) + 1;
+	if (!first_match_only) {
+		memo = xmalloc(plen * stride * sizeof(*memo));
+		for (size_t i = 0; i < plen * stride; i++) {
+			memo[i] = INT32_MAX;
+		}
+	}
+
 	/* Perform the match. */
-	score = fuzzy_match_recurse(pattern, str, score, first_match_only, true);
+	score = fuzzy_match_recurse(pattern, str, score, first_match_only, true, memo, stride);
+	free(memo);
 
 	return score;
 }
@@ -201,11 +214,22 @@ int32_t fuzzy_match_recurse(
 		const char *restrict str,
 		int32_t score,
 		bool first_match_only,
-		bool first_char)
+		bool first_char,
+		int32_t *memo,
+		size_t stride)
 {
 	if (*pattern == '\0') {
 		/* We've matched the full pattern. */
 		return score;
+	}
+
+	/* Without this, the search is exponential in the pattern length. */
+	int32_t *best = NULL;
+	if (memo != NULL && !first_char) {
+		best = &memo[strlen(str)];
+		if (*best != INT32_MAX) {
+			return *best == INT32_MIN ? INT32_MIN : score + *best;
+		}
 	}
 
 	const char *match = str;
@@ -217,9 +241,10 @@ int32_t fuzzy_match_recurse(
 	 * Find all occurrences of the next pattern character in str, and
 	 * recurse on them.
 	 */
+	const char *tmp = str;
+	int32_t jump = 0;
 	while ((match = utf8_strcasechr(match, search)) != NULL) {
-		int32_t jump = 0;
-		for (const char *tmp = str; tmp != match; tmp = utf8_next_char(tmp)) {
+		for (; tmp != match; tmp = utf8_next_char(tmp)) {
 			jump++;
 		}
 		int32_t subscore = fuzzy_match_recurse(
@@ -227,7 +252,9 @@ int32_t fuzzy_match_recurse(
 				utf8_next_char(match),
 				compute_score(jump, first_char, match),
 				first_match_only,
-				false);
+				false,
+				memo == NULL ? NULL : memo + stride,
+				stride);
 		best_score = MAX(best_score, subscore);
 		match = utf8_next_char(match);
 
@@ -236,6 +263,9 @@ int32_t fuzzy_match_recurse(
 		}
 	}
 
+	if (best != NULL) {
+		*best = best_score;
+	}
 	if (best_score == INT32_MIN) {
 		/* We couldn't match the rest of the pattern. */
 		return INT32_MIN;
