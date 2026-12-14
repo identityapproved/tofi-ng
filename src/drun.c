@@ -349,20 +349,22 @@ void drun_print(const char *filename, const char *terminal_command)
 				val = g_key_file_get_string(file, group, "Icon", NULL);
 				if (val != NULL) {
 					fputs("--icon ", stdout);
-					fputs(val, stdout);
 				}
 				break;
 			case 'c':
 				val = g_key_file_get_locale_string(file, group, "Name", NULL, NULL);
-				if (val != NULL) {
-					fputs(val, stdout);
-				}
 				break;
 			case 'k':
-				fputs(filename, stdout);
+				val = g_strdup(filename);
 				break;
 		}
-		g_free(val);
+		if (val != NULL) {
+			/* Field codes expand to single arguments, so quote them. */
+			char *quoted = g_shell_quote(val);
+			fputs(quoted, stdout);
+			g_free(quoted);
+			g_free(val);
+		}
 
 		search += 2;
 		last = search;
