@@ -21,15 +21,15 @@ single frame.
 ![](screenshot_fullscreen.png)
 
 ## Table of Contents
-* [Install](#install)
-  * [Building](#building)
-  * [Arch](#arch)
-* [Usage](#usage)
-  * [Theming](#theming)
-* [Performance](#performance)
-  * [Options](#options)
-  * [Benchmarks](#benchmarks)
-  * [Where is the time spent?](#where-is-the-time-spent)
+- [Install](#install)
+  - [Building](#building)
+  - [Arch](#arch)
+- [Usage](#usage)
+  - [Theming](#theming)
+- [Performance](#performance)
+  - [Options](#options)
+  - [Benchmarks](#benchmarks)
+  - [Where is the time spent?](#where-is-the-time-spent)
 
 ## Install
 ### Building
@@ -161,7 +161,7 @@ or about 2ms in the ideal case.
 ### Options
 In roughly descending order, the most important options for performance are:
 
-* `--font` - This is *by far* the most important option. By default, tofi uses
+- `--font` - This is *by far* the most important option. By default, tofi uses
   [Pango](https://pango.gnome.org/) for font rendering, which (on Linux) looks
   up fonts via
   [Fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/).
@@ -179,22 +179,22 @@ In roughly descending order, the most important options for performance are:
   correctly, but unless you have commands (or items) with CJK characters or
   emojis in their names, that shouldn't be an issue.
   
-* `--width`, `--height` - Larger windows take longer to draw (mostly just for
+- `--width`, `--height` - Larger windows take longer to draw (mostly just for
   the first frame). Again, on battery power on my laptop, drawing a fullscreen
   window (2880px × 1800px) takes ~20ms on the first frame, whereas a dmenu-like
   ribbon (2880px × 60px) takes ~1ms.
   
-* `--num-results` - By default, tofi auto-detects how many results will fit in
+- `--num-results` - By default, tofi auto-detects how many results will fit in
   the window. This is quite tricky when `--horizontal=true` is passed, and
   leads to a few ms slowdown (only in this case). Setting a fixed number of
   results will speed this up, but since this likely only applies to dmenu-like
   themes (which are already very quick) it's probably not worth setting this.
 
-* `--*-background` - Drawing background boxes around text effectively requires
+- `--*-background` - Drawing background boxes around text effectively requires
   drawing the text twice, so specifying a lot of these options can lead to a
   couple of ms slowdown.
 
-* `--hint-font` - Getting really into it now, one of the remaining slow points
+- `--hint-font` - Getting really into it now, one of the remaining slow points
   is hinting fonts. For the dmenu theme on battery power on my laptop, with a
   specific font file chosen, the initial text render with the default font
   hinting takes ~4-6ms. Specifying `--hint-font false` drops this to ~1ms. For
@@ -202,12 +202,12 @@ In roughly descending order, the most important options for performance are:
   sharpness, but your mileage may vary. This option has no effect if a path to
   a font file hasn't been passed to `--font`.
 
-* `--ascii-input` - Proper Unicode handling is slower than plain ASCII - on the
+- `--ascii-input` - Proper Unicode handling is slower than plain ASCII - on the
   order of a few ms for ~40 kB of input. Specifying `--ascii-input true` will
   disable some of this handling, speeding up tofi's startup, but searching for
   non-ASCII characters may not work properly.
 
-* `--late-keyboard-init` - The last avoidable thing that slows down startup is
+- `--late-keyboard-init` - The last avoidable thing that slows down startup is
   initialisation of the keyboard. This only takes 1-2ms on my laptop, but up
   to 60ms on a Raspberry Pi Zero 2 W. Passing this option will delay keyboard
   initialisation until after the first draw to screen, meaning that *keypresses
@@ -303,6 +303,86 @@ The table below additionally includes `--late-keyboard-init` in the arguments.
     </tr>
   </tbody>
 </table>
+
+#### tofi-ng compared with tofi 0.9.1
+
+This fork adds input checks (UTF-8 validation of stdin, bounds checks in the
+history and cache parsers), so its startup was measured against upstream's
+last release, v0.9.1, on one machine: an Intel Pentium N3540 with a 1366px ×
+768px screen, under Sway, on AC and on battery (TLP with CPU boost off and
+`CPU_MAX_PERF_ON_BAT=60`). Both were built with
+`meson --buildtype=debugoptimized -Db_lto=true`, as the time is taken from
+launch until the debug log reports that the window has entered the screen.
+Results are the mean and standard deviation of 20 runs, with
+`--font /path/to/font/file.ttf --hint-font false`, the theme rows also with
+`--ascii-input true`, and 2034 lines from `tofi-compgen` on stdin.
+
+<table>
+  <thead>
+    <tr>
+      <th rowspan=2/>
+      <th colspan=2> AC </th>
+      <th colspan=2> Battery </th>
+    </tr>
+    <tr>
+      <th> tofi 0.9.1 </th>
+      <th> tofi-ng </th>
+      <th> tofi 0.9.1 </th>
+      <th> tofi-ng </th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><th> fullscreen </th>
+      <td align=right> 57.7ms ± 5.6ms </td>
+      <td align=right> 54.4ms ± 4.7ms </td>
+      <td align=right> 71.7ms ± 4.9ms </td>
+      <td align=right> 70.1ms ± 2.9ms </td></tr>
+    <tr><th> dmenu </th>
+      <td align=right> 45.2ms ± 5.0ms </td>
+      <td align=right> 45.4ms ± 5.8ms </td>
+      <td align=right> 57.4ms ± 3.0ms </td>
+      <td align=right> 57.3ms ± 3.4ms </td></tr>
+    <tr><th> dos </th>
+      <td align=right> 47.9ms ± 4.8ms </td>
+      <td align=right> 48.6ms ± 3.6ms </td>
+      <td align=right> 60.6ms ± 3.8ms </td>
+      <td align=right> 59.5ms ± 1.8ms </td></tr>
+    <tr><th> fullscreen, late keyboard init </th>
+      <td align=right> 50.8ms ± 3.4ms </td>
+      <td align=right> 52.5ms ± 4.6ms </td>
+      <td align=right> 63.9ms ± 2.1ms </td>
+      <td align=right> 64.7ms ± 4.0ms </td></tr>
+    <tr><th> dmenu, late keyboard init </th>
+      <td align=right> 39.8ms ± 4.3ms </td>
+      <td align=right> 40.0ms ± 3.8ms </td>
+      <td align=right> 51.5ms ± 4.1ms </td>
+      <td align=right> 50.0ms ± 3.1ms </td></tr>
+    <tr><th> dos, late keyboard init </th>
+      <td align=right> 42.3ms ± 5.0ms </td>
+      <td align=right> 43.2ms ± 4.7ms </td>
+      <td align=right> 54.5ms ± 2.0ms </td>
+      <td align=right> 54.4ms ± 2.4ms </td></tr>
+    <tr><th> dmenu, Unicode input </th>
+      <td align=right> 44.0ms ± 4.2ms </td>
+      <td align=right> 46.6ms ± 3.9ms </td>
+      <td align=right> 58.1ms ± 2.1ms </td>
+      <td align=right> 58.2ms ± 2.6ms </td></tr>
+    <tr><th> tofi-run, dmenu </th>
+      <td align=right> 44.9ms ± 5.6ms </td>
+      <td align=right> 43.7ms ± 4.3ms </td>
+      <td align=right> 56.0ms ± 2.0ms </td>
+      <td align=right> 56.2ms ± 2.5ms </td></tr>
+    <tr><th> tofi-drun, dmenu </th>
+      <td align=right> 43.4ms ± 4.7ms </td>
+      <td align=right> 45.2ms ± 4.0ms </td>
+      <td align=right> 56.5ms ± 3.2ms </td>
+      <td align=right> 55.4ms ± 1.3ms </td></tr>
+  </tbody>
+</table>
+
+Every difference between the two versions is within one standard deviation.
+About half of each time is spent before tofi's `main()` runs, starting the
+process and loading its libraries.
 
 #### Bonus Round: Transparent HugePages
 
