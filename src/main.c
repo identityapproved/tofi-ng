@@ -452,7 +452,7 @@ static void wl_data_offer_offer(
 
 	/* Only accept plain text, and prefer utf-8. */
 	if (!strcmp(mime_type, mime_type_text_plain)) {
-		if (clipboard->mime_type != NULL) {
+		if (clipboard->mime_type == NULL) {
 			clipboard->mime_type = mime_type_text_plain;
 		}
 	} else if (!strcmp(mime_type, mime_type_text_plain_utf8)) {
