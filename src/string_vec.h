@@ -64,6 +64,8 @@ struct string_ref_vec string_ref_vec_copy(const struct string_ref_vec *restrict 
 
 void string_ref_vec_add(struct string_ref_vec *restrict vec, char *restrict str);
 
+void string_ref_vec_sort(struct string_ref_vec *restrict vec);
+
 void string_ref_vec_history_sort(struct string_ref_vec *restrict vec, struct history *history);
 
 void string_vec_uniq(struct string_vec *restrict vec);

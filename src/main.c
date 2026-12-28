@@ -48,6 +48,33 @@ static uint32_t gettime_ms() {
 }
 
 
+/* Make buf displayable, keeping the original in raw if that changes it. */
+static char *clean_buffer(char *buf, bool normalize, char **raw)
+{
+	if (utf8_is_ascii(buf)) {
+		return buf;
+	}
+	if (!utf8_validate(buf)) {
+		log_warning("Replacing invalid UTF-8 in input.\n");
+		*raw = buf;
+		buf = utf8_make_valid(buf);
+	}
+	if (normalize) {
+		char *tmp = utf8_normalize(buf);
+		if (strcmp(tmp, buf) == 0) {
+			free(tmp);
+		} else {
+			if (*raw == NULL) {
+				*raw = buf;
+			} else {
+				free(buf);
+			}
+			buf = tmp;
+		}
+	}
+	return buf;
+}
+
 /* Read all of stdin into a buffer. */
 static char *read_stdin(bool normalize, char **raw) {
 	const size_t block_size = BUFSIZ;
@@ -91,25 +118,7 @@ static char *read_stdin(bool normalize, char **raw) {
 		}
 		*dst = '\0';
 	}
-	if (!utf8_validate(buf)) {
-		log_warning("Replacing invalid UTF-8 in stdin.\n");
-		*raw = buf;
-		buf = utf8_make_valid(buf);
-	}
-	if (normalize) {
-		char *tmp = utf8_normalize(buf);
-		if (strcmp(tmp, buf) == 0) {
-			free(tmp);
-		} else {
-			if (*raw == NULL) {
-				*raw = buf;
-			} else {
-				free(buf);
-			}
-			buf = tmp;
-		}
-	}
-	return buf;
+	return clean_buffer(buf, normalize, raw);
 }
 
 static void zwlr_layer_surface_configure(
@@ -1531,8 +1540,15 @@ int main(int argc, char *argv[])
 		log_debug("Generating command list.\n");
 		log_indent();
 		tofi.window.entry.mode = TOFI_MODE_RUN;
-		tofi.window.entry.command_buffer = compgen_cached();
+		tofi.window.entry.command_buffer = clean_buffer(
+				compgen_cached(),
+				true,
+				&tofi.window.entry.raw_buffer);
 		struct string_ref_vec commands = string_ref_vec_from_buffer(tofi.window.entry.command_buffer);
+		if (tofi.window.entry.raw_buffer != NULL) {
+			/* Normalising can break the order the history sort needs. */
+			string_ref_vec_sort(&commands);
+		}
 		if (tofi.use_history) {
 			if (tofi.history_file[0] == 0) {
 				tofi.window.entry.history = history_load_default_file(false);

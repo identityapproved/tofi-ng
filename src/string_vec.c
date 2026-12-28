@@ -8,7 +8,6 @@
 #include "history.h"
 #include "matching.h"
 #include "string_vec.h"
-#include "unicode.h"
 #include "xmalloc.h"
 
 static int cmpstringp(const void *restrict a, const void *restrict b)
@@ -98,17 +97,11 @@ struct string_ref_vec string_ref_vec_copy(const struct string_ref_vec *restrict 
 
 void string_vec_add(struct string_vec *restrict vec, const char *restrict str)
 {
-	if (!utf8_validate(str)) {
-		return;
-	}
 	if (vec->count == vec->size) {
 		vec->size *= 2;
 		vec->buf = xrealloc(vec->buf, vec->size * sizeof(vec->buf[0]));
 	}
-	vec->buf[vec->count].string = utf8_normalize(str);
-	if (vec->buf[vec->count].string == NULL) {
-		vec->buf[vec->count].string = xstrdup(str);
-	}
+	vec->buf[vec->count].string = xstrdup(str);
 	vec->buf[vec->count].search_score = 0;
 	vec->buf[vec->count].history_score = 0;
 	vec->count++;
@@ -127,6 +120,11 @@ void string_ref_vec_add(struct string_ref_vec *restrict vec, char *restrict str)
 }
 
 void string_vec_sort(struct string_vec *restrict vec)
+{
+	qsort(vec->buf, vec->count, sizeof(vec->buf[0]), cmpstringp);
+}
+
+void string_ref_vec_sort(struct string_ref_vec *restrict vec)
 {
 	qsort(vec->buf, vec->count, sizeof(vec->buf[0]), cmpstringp);
 }

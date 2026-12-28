@@ -131,6 +131,11 @@ char *utf8_compose(const char *s)
 	return g_utf8_normalize(s, -1, G_NORMALIZE_DEFAULT_COMPOSE);
 }
 
+bool utf8_is_ascii(const char *s)
+{
+	return g_str_is_ascii(s);
+}
+
 bool utf8_validate(const char *s)
 {
 	return g_utf8_validate(s, -1, NULL);
