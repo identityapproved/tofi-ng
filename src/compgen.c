@@ -163,6 +163,9 @@ char *compgen_cached()
 	} else {
 		log_debug("Cache up to date, loading.\n");
 		commands = read_cache(cache_path);
+		if (commands == NULL) {
+			commands = compgen();
+		}
 	}
 	free(cache_path);
 	return commands;
