@@ -14,6 +14,7 @@ static void add_character(struct tofi *tofi, xkb_keycode_t keycode);
 static void delete_character(struct tofi *tofi);
 static void delete_word(struct tofi *tofi);
 static void clear_input(struct tofi *tofi);
+static void complete_selection(struct tofi *tofi);
 static void paste(struct tofi *tofi);
 static void select_previous_result(struct tofi *tofi);
 static void select_next_result(struct tofi *tofi);
@@ -74,6 +75,8 @@ void input_handle_keypress(struct tofi *tofi, xkb_keycode_t keycode)
 		clear_input(tofi);
 	} else if (key == KEY_V && ctrl) {
 		paste(tofi);
+	} else if (key == KEY_Y && ctrl && !shift) {
+		complete_selection(tofi);
 	} else if (key == KEY_LEFT) {
 		previous_cursor_or_result(tofi);
 	} else if (key == KEY_RIGHT) {
@@ -173,6 +176,8 @@ static uint32_t keysym_to_key(xkb_keysym_t sym)
 			return KEY_KPENTER;
 		case XKB_KEY_m:
 			return KEY_M;
+		case XKB_KEY_y:
+			return KEY_Y;
 	}
 	return (uint32_t)-1;
 }
@@ -318,6 +323,45 @@ void clear_input(struct tofi *tofi)
 	entry->input_utf32[0] = U'\0';
 
 	input_refresh_results(tofi);
+}
+
+void complete_selection(struct tofi *tofi)
+{
+	struct entry *entry = &tofi->window.entry;
+	uint32_t selection = entry->selection + entry->first_result;
+
+	if (selection >= entry->results.count) {
+		return;
+	}
+
+	const char *res = entry->results.buf[selection].string;
+	const char *c = res;
+	uint32_t length = 0;
+	while (*c != '\0' && length < N_ELEM(entry->input_utf32) - 1) {
+		uint32_t unichar = utf8_to_utf32_validate(c);
+		if (unichar >= (uint32_t)-2) {
+			break;
+		}
+		entry->input_utf32[length] = unichar;
+		length++;
+		c = utf8_next_char(c);
+	}
+	entry->input_utf32[length] = U'\0';
+	entry->input_utf32_length = length;
+	entry->cursor_position = length;
+
+	input_refresh_results(tofi);
+
+	/* Keep the completed result selected, even if others sort before it. */
+	struct scored_string_ref *buf = entry->results.buf;
+	for (size_t i = 0; i < entry->results.count; i++) {
+		if (buf[i].string == res) {
+			struct scored_string_ref tmp = buf[i];
+			memmove(&buf[1], &buf[0], i * sizeof(*buf));
+			buf[0] = tmp;
+			break;
+		}
+	}
 }
 
 void paste(struct tofi *tofi)

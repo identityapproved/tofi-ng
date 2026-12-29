@@ -70,6 +70,10 @@ the form **--key=value**.
 
 > Delete word.
 
+\<Ctrl\>-y
+
+> Copy the current selection into the input.
+
 \<Enter\> \| \<Ctrl\>-m
 
 > Confirm the current selection and quit.
